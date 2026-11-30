@@ -5,6 +5,7 @@ import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IBeneficiaryRegistry} from "./interfaces/IBeneficiaryRegistry.sol";
 import {IVestingVault} from "./interfaces/IVestingVault.sol";
 
@@ -21,15 +22,16 @@ contract VestingVault is AccessControl, Pausable, IVestingVault {
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
     /// @notice Графік розблокування
+    /// @dev Поля впорядковано так, щоб запис займав 3 слоти сховища замість 7
     struct Schedule {
-        address beneficiary;
-        uint256 start;
-        uint256 cliffDuration;
-        uint256 duration;
-        uint256 total;
-        uint256 released;
-        bool revocable;
-        bool revoked;
+        address beneficiary; // слот 0: 20 байт
+        uint64 start; //         слот 0: +8 байт
+        bool revocable; //       слот 0: +1 байт
+        bool revoked; //         слот 0: +1 байт
+        uint64 cliffDuration; // слот 1
+        uint64 duration; //      слот 1
+        uint128 total; //        слот 2
+        uint128 released; //     слот 2
     }
 
     /// @notice Токен, який розблоковується
@@ -129,7 +131,7 @@ contract VestingVault is AccessControl, Pausable, IVestingVault {
                 start: start,
                 cliffDuration: cliffDuration,
                 duration: duration,
-                total: amount,
+                total: SafeCast.toUint128(amount),
                 released: 0,
                 revocable: revocable,
                 revoked: false
@@ -146,12 +148,14 @@ contract VestingVault is AccessControl, Pausable, IVestingVault {
     /// @return amount скільки токенів переказано отримувачу
     function release(uint256 id) external whenNotPaused returns (uint256 amount) {
         if (id >= _schedules.length) revert ScheduleNotFound(id);
-        if (_schedules[id].beneficiary != msg.sender) revert NotBeneficiary(id, msg.sender);
+        Schedule storage s = _schedules[id];
+        if (s.beneficiary != msg.sender) revert NotBeneficiary(id, msg.sender);
 
-        amount = _vestedAmount(_schedules[id], block.timestamp) - _schedules[id].released;
+        uint128 released = s.released;
+        amount = _vestedAmount(s, block.timestamp) - released;
         if (amount == 0) revert NothingToRelease(id);
 
-        _schedules[id].released += amount;
+        s.released = released + uint128(amount);
         emit TokensReleased(id, msg.sender, amount);
 
         token.safeTransfer(msg.sender, amount);
@@ -167,10 +171,10 @@ contract VestingVault is AccessControl, Pausable, IVestingVault {
         if (s.revoked) revert AlreadyRevoked(id);
 
         uint256 vested = _vestedAmount(s, block.timestamp);
-        if (vested == s.total) revert AlreadyFullyVested(id);
+        if (vested >= s.total) revert AlreadyFullyVested(id);
         uint256 returned = s.total - vested;
 
-        s.total = vested;
+        s.total = uint128(vested);
         s.revoked = true;
         unallocated += returned;
         emit ScheduleRevoked(id, vested, returned);

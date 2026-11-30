@@ -19,18 +19,19 @@ contract BeneficiaryRegistry is AccessControl, IBeneficiaryRegistry {
     }
 
     /// @notice Запис про отримувача
+    /// @dev Ім'я зберігається як bytes32 (до 32 байт UTF-8), а решта полів упакована в один слот
     struct Beneficiary {
-        string name;
-        Category category;
-        uint256 registeredAt;
-        bool active;
+        bytes32 name; //         слот 0
+        uint64 registeredAt; //  слот 1
+        Category category; //    слот 1
+        bool active; //          слот 1
     }
 
     mapping(address => Beneficiary) private _beneficiaries;
     address[] private _accounts;
 
     /// @notice Отримувача зареєстровано
-    event BeneficiaryRegistered(address indexed account, string name, Category category);
+    event BeneficiaryRegistered(address indexed account, bytes32 name, Category category);
     /// @notice Отримувача деактивовано
     event BeneficiaryDeactivated(address indexed account);
     /// @notice Отримувача знову активовано
@@ -56,18 +57,16 @@ contract BeneficiaryRegistry is AccessControl, IBeneficiaryRegistry {
 
     /// @notice Реєструє нового отримувача
     /// @param account адреса отримувача
-    /// @param name ім'я або назва (непорожнє)
+    /// @param name ім'я або назва в UTF-8, до 32 байт (непорожнє)
     /// @param category категорія отримувача
-    function register(address account, string calldata name, Category category)
-        external
-        onlyRole(REGISTRAR_ROLE)
-    {
+    function register(address account, bytes32 name, Category category) external onlyRole(REGISTRAR_ROLE) {
         if (account == address(0)) revert ZeroAddress();
-        if (bytes(name).length == 0) revert EmptyName();
+        if (name == bytes32(0)) revert EmptyName();
         if (_beneficiaries[account].registeredAt != 0) revert AlreadyRegistered(account);
 
-        _beneficiaries[account] =
-            Beneficiary({name: name, category: category, registeredAt: block.timestamp, active: true});
+        _beneficiaries[account] = Beneficiary({
+            name: name, registeredAt: uint64(block.timestamp), category: category, active: true
+        });
         _accounts.push(account);
         emit BeneficiaryRegistered(account, name, category);
     }

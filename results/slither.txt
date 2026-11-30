@@ -1,0 +1,52 @@
+'forge clean' running (wd: C:\Users\emami\Desktop\ХНУРЕ\2026-2027 осінь\Блокчейн\ПЗ2)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: C:\Users\emami\Desktop\ХНУРЕ\2026-2027 осінь\Блокчейн\ПЗ2)
+INFO:Detectors:
+Detector: incorrect-equality
+BeneficiaryRegistry.getBeneficiary(address) (src/BeneficiaryRegistry.sol#95-98) uses a dangerous strict equality:
+	- _beneficiaries[account].registeredAt == 0 (src/BeneficiaryRegistry.sol#96)
+VestingVault.release(uint256) (src/VestingVault.sol#149-162) uses a dangerous strict equality:
+	- amount == 0 (src/VestingVault.sol#156)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+INFO:Detectors:
+Detector: timestamp
+BeneficiaryRegistry.getBeneficiary(address) (src/BeneficiaryRegistry.sol#95-98) uses timestamp for comparisons
+	Dangerous comparisons:
+	- _beneficiaries[account].registeredAt == 0 (src/BeneficiaryRegistry.sol#96)
+VestingVault.createSchedule(address,uint256,uint64,uint64,uint64,bool) (src/VestingVault.sol#113-144) uses timestamp for comparisons
+	Dangerous comparisons:
+	- start < block.timestamp (src/VestingVault.sol#124)
+VestingVault.release(uint256) (src/VestingVault.sol#149-162) uses timestamp for comparisons
+	Dangerous comparisons:
+	- amount == 0 (src/VestingVault.sol#156)
+VestingVault.revoke(uint256) (src/VestingVault.sol#167-181) uses timestamp for comparisons
+	Dangerous comparisons:
+	- vested >= s.total (src/VestingVault.sol#174)
+VestingVault.releasable(uint256) (src/VestingVault.sol#201-205) uses timestamp for comparisons
+	Dangerous comparisons:
+	- id >= _schedules.length (src/VestingVault.sol#202)
+VestingVault.vestedAmount(uint256,uint256) (src/VestingVault.sol#210-213) uses timestamp for comparisons
+	Dangerous comparisons:
+	- id >= _schedules.length (src/VestingVault.sol#211)
+VestingVault.stateOf(uint256) (src/VestingVault.sol#216-224) uses timestamp for comparisons
+	Dangerous comparisons:
+	- id >= _schedules.length (src/VestingVault.sol#217)
+	- block.timestamp >= s.start + s.duration (src/VestingVault.sol#221)
+	- block.timestamp < s.start + s.cliffDuration (src/VestingVault.sol#222)
+VestingVault.getSchedule(uint256) (src/VestingVault.sol#228-231) uses timestamp for comparisons
+	Dangerous comparisons:
+	- id >= _schedules.length (src/VestingVault.sol#229)
+VestingVault.getSchedules(uint256,uint256) (src/VestingVault.sol#241-249) uses timestamp for comparisons
+	Dangerous comparisons:
+	- offset >= total (src/VestingVault.sol#243)
+	- i < end (src/VestingVault.sol#246)
+	- offset + limit > total (src/VestingVault.sol#244)
+VestingVault._withdrawUnallocated(address,uint256) (src/VestingVault.sol#276-285) uses timestamp for comparisons
+	Dangerous comparisons:
+	- amount > unallocated (src/VestingVault.sol#279)
+VestingVault._vestedAmount(VestingVault.Schedule,uint256) (src/VestingVault.sol#287-292) uses timestamp for comparisons
+	Dangerous comparisons:
+	- timestamp < s.start + s.cliffDuration (src/VestingVault.sol#289)
+	- timestamp >= s.start + s.duration (src/VestingVault.sol#290)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Slither:. analyzed (20 contracts with 102 detectors), 13 result(s) found

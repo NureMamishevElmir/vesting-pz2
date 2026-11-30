@@ -27,7 +27,7 @@ contract BeneficiaryRegistryTest is BaseTest {
         registry.register(stranger, "Carol", BeneficiaryRegistry.Category.Advisor);
 
         BeneficiaryRegistry.Beneficiary memory b = registry.getBeneficiary(stranger);
-        assertEq(b.name, "Carol");
+        assertEq(b.name, bytes32("Carol"));
         assertEq(uint8(b.category), uint8(BeneficiaryRegistry.Category.Advisor));
         assertEq(b.registeredAt, block.timestamp);
         assertTrue(b.active);
@@ -98,7 +98,7 @@ contract BeneficiaryRegistryTest is BaseTest {
         (address[] memory a, BeneficiaryRegistry.Beneficiary[] memory r) = registry.list(0, 1);
         assertEq(a.length, 1);
         assertEq(a[0], alice);
-        assertEq(r[0].name, "Alice");
+        assertEq(r[0].name, bytes32("Alice"));
 
         (a, r) = registry.list(1, 10);
         assertEq(a.length, 1);
