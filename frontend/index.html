@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NURE Vesting — розблокування токенів</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>NURE Vesting</h1>
+      <p class="sub">Поступове розблокування токенів NVT</p>
+    </div>
+    <div class="wallet">
+      <span id="network" class="pill">мережа: —</span>
+      <span id="account" class="pill">гаманець не підключено</span>
+      <button id="connect">Підключити MetaMask</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main>
+    <section class="card" id="overview">
+      <h2>Стан контрактів</h2>
+      <dl class="stats">
+        <div><dt>Мій баланс NVT</dt><dd id="s-balance">—</dd></div>
+        <div><dt>Заблоковано в контракті</dt><dd id="s-locked">—</dd></div>
+        <div><dt>Резерв (відкликане)</dt><dd id="s-unallocated">—</dd></div>
+        <div><dt>Графіків</dt><dd id="s-count">—</dd></div>
+        <div><dt>Стан контракту</dt><dd id="s-paused">—</dd></div>
+        <div><dt>Час мережі</dt><dd id="s-time">—</dd></div>
+      </dl>
+      <p class="roles">Мої ролі: <span id="roles">—</span></p>
+      <div id="dev-tools" class="hidden row">
+        <span class="muted">Локальна мережа:</span>
+        <button class="ghost" data-warp="86400">+1 день</button>
+        <button class="ghost" data-warp="2592000">+30 днів</button>
+        <button class="ghost" data-warp="15552000">+180 днів</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2>Графіки розблокування</h2>
+        <label class="inline"><input type="checkbox" id="only-mine" /> лише мої</label>
+      </div>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Отримувач</th><th>Стан</th><th>Усього</th><th>Забрано</th><th>Можна забрати</th><th>Cliff / кінець</th><th></th></tr>
+        </thead>
+        <tbody id="schedules"><tr><td colspan="8" class="muted">Підключіть гаманець</td></tr></tbody>
+      </table>
+      <div class="pager"><button class="ghost" id="sch-prev">←</button><span id="sch-page">1</span><button class="ghost" id="sch-next">→</button></div>
+    </section>
+
+    <section class="card admin">
+      <h2>Керування</h2>
+      <div class="grid">
+        <form id="f-register">
+          <h3>Зареєструвати отримувача <small>(реєстратор)</small></h3>
+          <label>Адреса <input name="account" placeholder="0x…" required /></label>
+          <label>Ім'я <input name="name" maxlength="32" placeholder="Олена Коваль" required /></label>
+          <label>Категорія
+            <select name="category"><option value="0">Команда</option><option value="1">Інвестор</option><option value="2">Радник</option></select>
+          </label>
+          <button>Зареєструвати</button>
+        </form>
+
+        <form id="f-create">
+          <h3>Створити графік <small>(менеджер)</small></h3>
+          <label>Отримувач <input name="beneficiary" placeholder="0x…" required /></label>
+          <label>Кількість NVT <input name="amount" type="number" min="0" step="any" value="1200" required /></label>
+          <label>Старт через, хв <input name="startIn" type="number" min="0" value="1" required /></label>
+          <div class="two">
+            <label>Cliff, днів <input name="cliff" type="number" min="0" step="any" value="30" required /></label>
+            <label>Тривалість, днів <input name="duration" type="number" min="0" step="any" value="360" required /></label>
+          </div>
+          <label class="inline"><input type="checkbox" name="revocable" checked /> можна відкликати</label>
+          <button>Створити</button>
+        </form>
+
+        <form id="f-withdraw">
+          <h3>Вивести резерв <small>(адміністратор)</small></h3>
+          <label>Куди <input name="to" placeholder="0x…" required /></label>
+          <label>Кількість NVT <input name="amount" type="number" min="0" step="any" required /></label>
+          <button>Вивести</button>
+          <h3>Аварійна зупинка <small>(зупинка)</small></h3>
+          <div class="row"><button type="button" id="pause" class="danger">Зупинити</button><button type="button" id="unpause" class="ghost">Відновити</button></div>
+        </form>
+      </div>
+
+      <h3>Отримувачі</h3>
+      <table>
+        <thead><tr><th>Адреса</th><th>Ім'я</th><th>Категорія</th><th>Активний</th><th></th></tr></thead>
+        <tbody id="beneficiaries"></tbody>
+      </table>
+      <div class="pager"><button class="ghost" id="ben-prev">←</button><span id="ben-page">1</span><button class="ghost" id="ben-next">→</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Транзакції та події</h2>
+      <ul id="log"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

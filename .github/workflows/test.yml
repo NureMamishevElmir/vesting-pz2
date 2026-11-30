@@ -1,35 +1,72 @@
 name: CI
 
-permissions: {}
-
 on:
   push:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
-  check:
-    name: Foundry project
+  test:
+    name: Тести, покриття, Slither
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@v4
         with:
-          persist-credentials: false
           submodules: recursive
 
-      - name: Install Foundry
+      - name: Встановити Foundry
         uses: foundry-rs/foundry-toolchain@v1
 
-      - name: Show Forge version
-        run: forge --version
-
-      - name: Run Forge fmt
+      - name: Форматування
         run: forge fmt --check
 
-      - name: Run Forge build
+      - name: Збірка
         run: forge build --sizes
 
-      - name: Run Forge tests
-        run: forge test -vvv
+      - name: Тести з фазингом та інваріантами
+        run: forge test -vv
+
+      - name: Звіт про газ
+        run: forge test --gas-report --no-match-path "test/invariant/*" | tee gas-report.txt
+
+      - name: Покриття
+        run: |
+          forge coverage --no-match-coverage "test|script" --report summary --report lcov | tee coverage.txt
+
+      - name: Slither
+        uses: crytic/slither-action@v0.4.1
+        with:
+          fail-on: none
+          slither-args: --filter-paths "lib/|test/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            gas-report.txt
+            coverage.txt
+            lcov.info
+
+  pages:
+    name: Інтерфейс на GitHub Pages
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend
+      - id: deploy
+        uses: actions/deploy-pages@v4
