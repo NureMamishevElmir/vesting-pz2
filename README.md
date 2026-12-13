@@ -62,9 +62,9 @@ slither .                       # налаштування у slither.config.jso
 
 | Контракт | Адреса в Sepolia |
 |---|---|
-| VestToken | _буде після розгортання_ |
-| BeneficiaryRegistry | _буде після розгортання_ |
-| VestingVault | _буде після розгортання_ |
+| VestToken | [`0xcfF7A9e1422A6124f33936b68F6575988E082668`](https://sepolia.etherscan.io/address/0xcfF7A9e1422A6124f33936b68F6575988E082668#code) (код верифіковано) |
+| BeneficiaryRegistry | [`0xE52fCaf4e1253Ef294F9a23fd8CC8d30a7EE3a95`](https://sepolia.etherscan.io/address/0xE52fCaf4e1253Ef294F9a23fd8CC8d30a7EE3a95#code) (код верифіковано) |
+| VestingVault | [`0x971b961bC0b8c115A00290b4d676d752D8d815d2`](https://sepolia.etherscan.io/address/0x971b961bC0b8c115A00290b4d676d752D8d815d2#code) (код верифіковано) |
 
 ## Вебінтерфейс
 
