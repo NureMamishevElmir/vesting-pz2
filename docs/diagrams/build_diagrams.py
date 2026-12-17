@@ -1,101 +1,135 @@
 """Будує діаграми проєкту у форматі draw.io (.drawio) і рендерить PNG рушієм draw.io через headless Edge."""
 import json
+import math
 import os
+import shutil
 import subprocess
+import tempfile
 from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
-STATE = ("rounded=1;whiteSpace=wrap;html=1;arcSize=30;fillColor={fill};strokeColor={stroke};"
-         "fontSize=13;fontStyle=1;")
-BOX = ("rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor={fill};strokeColor={stroke};fontSize=12;"
-       "align=center;verticalAlign=middle;")
-ARROW = ("edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;"
-         "fontSize=11;labelBackgroundColor=#ffffff;")
-CURVE = "curved=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;"
+BLUE = ("#dae8fc", "#6c8ebf")
+GREEN = ("#d5e8d4", "#82b366")
+PURPLE = ("#e1d5e7", "#9673a6")
+ORANGE = ("#ffe6cc", "#d79b00")
+YELLOW = ("#fff2cc", "#d6b656")
+RED = ("#f8cecc", "#b85450")
+FONT = "fontFamily=Helvetica;"
 
 
-class Model:
+class D:
     def __init__(self):
         self.cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>']
         self.n = 1
+        self.maxx = self.maxy = 0
 
-    def node(self, label, x, y, w, h, style):
+    def _id(self, p):
         self.n += 1
-        nid = f"n{self.n}"
-        self.cells.append(f'<mxCell id="{nid}" value="{escape(label)}" style="{style}" vertex="1" parent="1">'
+        return f"{p}{self.n}"
+
+    def vertex(self, label, x, y, w, h, style, parent="1"):
+        i = self._id("v")
+        self.cells.append(f'<mxCell id="{i}" value="{escape(label)}" style="{style}" vertex="1" parent="{parent}">'
                           f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>')
-        return nid
+        if parent == "1":
+            self.maxx, self.maxy = max(self.maxx, x + w), max(self.maxy, y + h)
+        return i
 
-    def edge(self, s, t, label="", style=ARROW, points=None, extra=""):
-        self.n += 1
-        pts = ""
-        if points:
-            pts = '<Array as="points">' + "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in points) + "</Array>"
-        self.cells.append(f'<mxCell id="e{self.n}" value="{escape(label)}" style="{style}{extra}" edge="1" '
-                          f'parent="1" source="{s}" target="{t}"><mxGeometry relative="1" as="geometry">{pts}'
-                          f'</mxGeometry></mxCell>')
+    def lane(self, title, x, y, w, h, c):
+        return self.vertex(title, x, y, w, h, f"swimlane;startSize=40;html=1;whiteSpace=wrap;fillColor={c[0]};"
+                           f"strokeColor={c[1]};swimlaneFillColor=#ffffff;fontStyle=1;fontSize=16;{FONT}")
+
+    def comp(self, label, x, y, w, h, c):
+        return self.vertex(label, x, y, w, h, f"shape=module;jettyWidth=26;jettyHeight=11;whiteSpace=wrap;html=1;"
+                           f"spacingLeft=16;fillColor={c[0]};strokeColor={c[1]};fontSize=14;{FONT}")
+
+    def klass(self, title, stereo, methods, x, y, w, c):
+        head = f"«{escape(stereo)}»<br>{escape(title)}"
+        size = 52
+        per = max(1, int((w - 14) / 7.0))
+        hm = sum(max(1, math.ceil(len(s) / per)) for s in methods) * 19 + 12
+        i = self._id("c")
+        self.cells.append(
+            f'<mxCell id="{i}" value="{escape(head)}" style="swimlane;fontStyle=1;align=center;verticalAlign=top;'
+            f'childLayout=stackLayout;horizontal=1;startSize={size};horizontalStack=0;resizeParent=1;resizeParentMax=0;'
+            f'resizeLast=0;collapsible=0;marginBottom=0;html=1;whiteSpace=wrap;fillColor={c[0]};strokeColor={c[1]};'
+            f'swimlaneFillColor=#ffffff;fontSize=14;{FONT}" vertex="1" parent="1">'
+            f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{size + hm}" as="geometry"/></mxCell>')
+        self.vertex("<br>".join(escape(m) for m in methods), 0, size, w, hm,
+                    "text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingTop=2;"
+                    f"overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontSize=13;{FONT}", parent=i)
+        self.maxx, self.maxy = max(self.maxx, x + w), max(self.maxy, y + size + hm)
+        return i
+
+    def edge(self, s, t, label="", ex=None, ey=None, nx=None, ny=None, pts=None, color="#000000", dash=False,
+             off=None):
+        st = ("edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=1.3;"
+              f"strokeColor={color};fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;fontColor=#000000;{FONT}")
+        if dash:
+            st += "dashed=1;"
+        for k, v in (("exitX", ex), ("exitY", ey), ("entryX", nx), ("entryY", ny)):
+            if v is not None:
+                st += f"{k}={v};"
+        p = ('<Array as="points">' + "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in pts) + "</Array>") if pts else ""
+        o = f'<mxPoint x="{off[0]}" y="{off[1]}" as="offset"/>' if off else ""
+        self.cells.append(f'<mxCell id="{self._id("e")}" value="{escape(label)}" style="{st}" edge="1" parent="1" '
+                          f'source="{s}" target="{t}"><mxGeometry relative="1" as="geometry">{p}{o}</mxGeometry></mxCell>')
 
     def xml(self):
         return '<mxGraphModel grid="1" gridSize="10" page="0"><root>' + "".join(self.cells) + "</root></mxGraphModel>"
 
 
 def states():
-    m = Model()
-    blue = STATE.format(fill="#dae8fc", stroke="#6c8ebf")
-    start = m.node("", -110, 152, 26, 26, "ellipse;fillColor=#333333;strokeColor=#333333;")
-    sch = m.node("Scheduled<br><span style='font-weight:normal;font-size:11px'>очікує старту / cliff</span>",
-                 130, 135, 170, 60, blue)
-    ves = m.node("Vesting<br><span style='font-weight:normal;font-size:11px'>лінійне розблокування</span>",
-                 400, 135, 170, 60, STATE.format(fill="#fff2cc", stroke="#d6b656"))
-    full = m.node("FullyVested<br><span style='font-weight:normal;font-size:11px'>усе розблоковано</span>",
-                  670, 135, 170, 60, STATE.format(fill="#ffe6cc", stroke="#d79b00"))
-    done = m.node("Completed<br><span style='font-weight:normal;font-size:11px'>усе забрано</span>",
-                  670, 300, 170, 60, STATE.format(fill="#d5e8d4", stroke="#82b366"))
-    rev = m.node("Revoked<br><span style='font-weight:normal;font-size:11px'>відкликано менеджером</span>",
-                 265, 300, 170, 60, STATE.format(fill="#f8cecc", stroke="#b85450"))
-    end = m.node("", 742, 430, 26, 26, "ellipse;shape=doubleEllipse;fillColor=#333333;strokeColor=#333333;")
-
-    m.edge(start, sch, "createSchedule()")
-    m.edge(sch, ves, "t ≥ start + cliff")
-    m.edge(ves, full, "t ≥ start + duration")
-    m.edge(full, done, "release() залишку")
-    m.edge(ves, ves, "release()", CURVE, points=[(455, 95), (515, 95)],
-           extra="exitX=0.3;exitY=0;entryX=0.7;entryY=0;")
-    m.edge(sch, rev, "revoke()", points=[(215, 330)], extra="exitX=0.5;exitY=1;entryX=0;entryY=0.5;")
-    m.edge(ves, rev, "revoke()", points=[(485, 330)], extra="exitX=0.5;exitY=1;entryX=1;entryY=0.5;")
-    m.edge(rev, rev, "release()<br>розблокованої частини", CURVE, points=[(320, 410), (380, 410)],
-           extra="exitX=0.3;exitY=1;entryX=0.7;entryY=1;")
-    m.edge(done, end)
-    return m.xml()
+    d = D()
+    st = lambda t, sub, x, y, c: d.vertex(
+        f"{t}<br><span style='font-weight:normal;font-size:12px'>{sub}</span>", x, y, 190, 64,
+        f"rounded=1;arcSize=40;whiteSpace=wrap;html=1;fontStyle=1;fontSize=15;fillColor={c[0]};strokeColor={c[1]};{FONT}")
+    start = d.vertex("", 20, 87, 30, 30, "ellipse;html=1;fillColor=#000000;strokeColor=#000000;")
+    sch = st("Scheduled", "очікує старту / cliff", 220, 70, BLUE)
+    ves = st("Vesting", "лінійне розблокування", 560, 70, YELLOW)
+    full = st("FullyVested", "усе розблоковано", 900, 70, ORANGE)
+    rev = st("Revoked", "відкликано менеджером", 390, 300, RED)
+    done = st("Completed", "усе забрано", 900, 300, GREEN)
+    end = d.vertex("", 978, 470, 34, 34, "ellipse;html=1;shape=endState;fillColor=#000000;strokeColor=#000000;")
+    d.edge(start, sch, "createSchedule()")
+    d.edge(sch, ves, "t ≥ start + cliff")
+    d.edge(ves, full, "t ≥ start + duration")
+    d.edge(full, done, "release() залишку")
+    d.edge(done, end)
+    d.edge(ves, ves, "release()", 0.3, 0, 0.7, 0, pts=[(617, 30), (693, 30)])
+    d.edge(sch, rev, "revoke()", 0.5, 1, 0, 0.5, pts=[(315, 332)])
+    d.edge(ves, rev, "revoke()", 0.5, 1, 1, 0.5, pts=[(655, 332)])
+    d.edge(rev, rev, "release() розблокованої частини", 0.3, 1, 0.7, 1, pts=[(447, 410), (523, 410)])
+    return d
 
 
 def contracts():
-    m = Model()
-    role = BOX.format(fill="#f5f5f5", stroke="#666666")
-    ui = m.node("<b>Вебінтерфейс</b><br>HTML + ethers.js<br><i>frontend/</i>", 300, 20, 220, 70,
-                BOX.format(fill="#e1d5e7", stroke="#9673a6"))
-    mm = m.node("<b>MetaMask</b><br>підпис транзакцій", 600, 25, 160, 60, BOX.format(fill="#fff2cc", stroke="#d6b656"))
-    users = m.node("<b>Користувачі</b><br>адміністратор · менеджер<br>зупинка · реєстратор · отримувач",
-                   20, 20, 220, 70, role)
-    c = BOX.format(fill="#dae8fc", stroke="#6c8ebf")
-    vault = m.node("<b>VestingVault</b><br>AccessControl, Pausable<hr>"
-                   "createSchedule · release · revoke<br>withdrawUnallocated · pause / unpause<br>"
-                   "getSchedules · schedulesOf · stateOf", 270, 180, 280, 120, c)
-    reg = m.node("<b>BeneficiaryRegistry</b><br>AccessControl<hr>register · deactivate · reactivate<br>"
-                 "isActive · list", 20, 360, 250, 95, c)
-    tok = m.node("<b>VestToken (ERC-20)</b><br>OpenZeppelin ERC20<hr>approve · transferFrom<br>transfer · balanceOf",
-                 550, 360, 250, 95, c)
-
-    m.edge(users, ui, "дії в браузері")
-    m.edge(ui, mm, "eth_sendTransaction")
-    m.edge(mm, vault, "транзакції", points=[(680, 140), (410, 140)], extra="exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
-    m.edge(vault, reg, "IBeneficiaryRegistry.isActive()", points=[(145, 240)],
-           extra="exitX=0;exitY=0.5;entryX=0.5;entryY=0;")
-    m.edge(vault, tok, "IERC20.safeTransferFrom()<br>IERC20.safeTransfer()", points=[(675, 240)],
-           extra="exitX=1;exitY=0.5;entryX=0.5;entryY=0;")
-    return m.xml()
+    d = D()
+    users = d.vertex("Користувачі", 40, 95, 44, 80, "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;"
+                     f"html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=14;fontStyle=1;{FONT}")
+    d.vertex("адміністратор, менеджер,<br>зупинка, реєстратор,<br>отримувач", -10, 205, 150, 60,
+             f"text;html=1;align=center;verticalAlign=top;fontSize=12;fontColor=#555555;{FONT}")
+    d.lane("Клієнт (браузер)", 210, 20, 740, 200, BLUE)
+    ui = d.comp("Вебінтерфейс<br>HTML + ethers.js<br><i>frontend/</i>", 240, 90, 230, 90, BLUE)
+    mm = d.comp("MetaMask<br>підпис транзакцій", 690, 90, 230, 90, BLUE)
+    d.lane("Мережа Sepolia", 20, 300, 1040, 450, PURPLE)
+    vault = d.klass("VestingVault", "AccessControl, Pausable",
+                    ["+createSchedule(...)", "+release(id)", "+revoke(id)", "+withdrawUnallocated()",
+                     "+pause() / unpause()", "+getSchedules() / schedulesOf() / stateOf()"], 380, 360, 330, PURPLE)
+    reg = d.klass("BeneficiaryRegistry", "AccessControl",
+                  ["+register(account)", "+deactivate(account)", "+reactivate(account)", "+isActive(account): bool",
+                   "+list()"], 60, 560, 300, PURPLE)
+    tok = d.klass("VestToken", "ERC-20, OpenZeppelin",
+                  ["+approve(spender, amount)", "+transferFrom(from, to, amount)", "+transfer(to, amount)",
+                   "+balanceOf(account)"], 730, 560, 300, PURPLE)
+    d.edge(users, ui, "дії в браузері", 1, 0.5, 0, 0.5, pts=[(150, 135)])
+    d.edge(ui, mm, "eth_sendTransaction", 1, 0.5, 0, 0.5)
+    d.edge(mm, vault, "підписані транзакції", 0.5, 1, 0.75, 0, pts=[(805, 260), (627, 260)], color=PURPLE[1])
+    d.edge(vault, reg, "isActive()", 0, 0.5, 0.5, 0, pts=[(210, 449)], color=PURPLE[1])
+    d.edge(vault, tok, "safeTransferFrom()<br>safeTransfer()", 1, 0.5, 0.5, 0, pts=[(880, 449)], color=PURPLE[1])
+    return d
 
 
 def crop(png, pad=24):
@@ -105,22 +139,26 @@ def crop(png, pad=24):
     img.crop((max(0, l - pad), max(0, t - pad), min(img.width, r + pad), min(img.height, b + pad))).save(png)
 
 
-def render(name, title, model):
+def render(name, title, d):
+    model = d.xml()
     with open(os.path.join(HERE, f"{name}.drawio"), "w", encoding="utf-8") as f:
         f.write(f'<mxfile host="drawio"><diagram id="{name}" name="{title}">{model}</diagram></mxfile>')
+    tmp = os.path.join(tempfile.gettempdir(), "drawio_render")
+    os.makedirs(tmp, exist_ok=True)
     cfg = json.dumps({"xml": model, "toolbar": "", "nav": False, "lightbox": False, "border": 10})
-    html = os.path.join(HERE, f"_{name}.html")
+    html = os.path.join(tmp, f"_{name}.html")
     with open(html, "w", encoding="utf-8") as f:
         f.write('<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#fff}</style>'
                 f'</head><body><div class="mxgraph" data-mxgraph="{escape(cfg, {chr(34): "&quot;"})}"></div>'
                 '<script src="https://viewer.diagrams.net/js/viewer-static.min.js"></script></body></html>')
-    png = os.path.join(HERE, f"{name}.png")
+    png = os.path.join(tmp, f"{name}.png")
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
-                    "--window-size=1000,700", "--virtual-time-budget=15000", f"--screenshot={png}",
-                    "file:///" + html.replace("\\", "/")], check=True, capture_output=True)
+                    f"--window-size={int(d.maxx) + 140},{int(d.maxy) + 120}", "--virtual-time-budget=15000",
+                    f"--screenshot={png}", "file:///" + html.replace("\\", "/")], check=True, capture_output=True)
     os.remove(html)
     crop(png)
-    print("ok", png)
+    shutil.copy(png, os.path.join(HERE, f"{name}.png"))
+    print("ok", name)
 
 
 if __name__ == "__main__":
